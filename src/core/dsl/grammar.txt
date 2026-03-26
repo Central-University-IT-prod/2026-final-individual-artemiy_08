@@ -1,0 +1,45 @@
+
+?start: expression
+
+?expression: term (OR term)*
+?term: factor (AND factor)*
+?factor: NOT factor
+      | comparison
+      | "(" expression ")"
+
+?comparison: field scalar_operator scalar_value                  -> scalar_comparison
+          | field membership_operator list_value                -> membership_comparison
+
+field: IDENT ("." IDENT)*
+
+scalar_operator: GT | GTE | LT | LTE | EQ | EQ2 | NEQ
+membership_operator: IN      -> in_op
+                 | NOT IN  -> not_in_op
+
+?scalar_value: NUMBER -> number
+            | STRING -> string
+            | BOOL   -> bool
+            | DATE   -> date
+
+list_value: "[" [scalar_value ("," scalar_value)*] "]"
+
+GT: ">"
+GTE: ">="
+LT: "<"
+LTE: "<="
+EQ: "="
+EQ2: "=="
+NEQ: "!="
+
+AND: /AND/i
+OR: /OR/i
+NOT: /NOT/i
+IN: /IN/i
+BOOL: /true|false/i
+DATE: /\d{4}-\d{2}-\d{2}/
+IDENT: /[A-Za-z_][A-Za-z0-9_]*/
+STRING: /'[^']*'/
+NUMBER: /-?\d+(\.\d+)?/
+
+%import common.WS
+%ignore WS

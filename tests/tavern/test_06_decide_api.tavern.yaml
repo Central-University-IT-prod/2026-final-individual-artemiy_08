@@ -1,0 +1,435 @@
+---
+test_name: Decide API Tests
+
+includes:
+  - !include config.yaml
+
+stages:
+  - name: setup_admin_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+        password: "{admin_password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          admin_token: accessToken
+
+  - name: reset_db
+    request:
+      url: "{api_base_url}/test/reset-db"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+        X-Test-Reset-Token: "{test_reset_token}"
+    response:
+      status_code: 204
+
+  - name: create_approver_user
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_approver.email}"
+        full_name: "{test_approver.full_name}"
+        password: "{test_approver.password}"
+        role: "{test_approver.role}"
+    response:
+      status_code: 201
+
+  - name: setup_approver_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_approver.email}"
+        password: "{test_approver.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          approver_token: accessToken
+          approver_id: user.uuid
+
+  - name: create_test_users
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "{test_experimenter.full_name}"
+        password: "{test_experimenter.password}"
+        role: "{test_experimenter.role}"
+        approver_list:
+          - "{approver_id}"
+        minimum_approval_threshold: 1
+    response:
+      status_code: 201
+  
+  - name: setup_experimenter_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_experimenter.email}"
+        password: "{test_experimenter.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          experimenter_token: accessToken
+
+  - name: create_string_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{test_experiment.flag_key}"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+    response:
+      status_code: 201
+      json:
+        key: "{test_experiment.flag_key}"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: create_decide_test_experiment
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        flag_key: "{test_experiment.flag_key}"
+        name: "Decide Test Experiment"
+        priority: 100
+        audience_share: 0.5
+        targeting_rule: "country IN ['RU', 'KZ'] AND platform == 'ios'"
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants:
+          - name: "A"
+            value: "green"
+            weight: 0.25
+            is_control: true
+          - name: "B"
+            value: "blue"
+            weight: 0.25
+            is_control: false
+    response:
+      status_code: 201
+      save:
+        json:
+          decide_experiment_uuid: uuid
+  
+  - name: submit_decide_experiment
+    request:
+      url: "{api_base_url}/experiments/{decide_experiment_uuid}/submit"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+  
+  - name: approve_decide_experiment
+    request:
+      url: "{api_base_url}/experiments/{decide_experiment_uuid}/approve"
+      method: POST
+      headers:
+        Authorization: "Bearer {approver_token}"
+      json:
+        comment: "Approved for decide testing"
+    response:
+      status_code: 200
+  
+  - name: start_decide_experiment
+    request:
+      url: "{api_base_url}/experiments/{decide_experiment_uuid}/start"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+  
+  - name: decide_with_running_experiment
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "{decide_request_basic.subject_id}"
+        subject_attributes: !force_format_include "{decide_request_basic.subject_attributes}"
+        flag_keys: !force_format_include "{decide_request_basic.flag_keys}"
+        request_id: "bf1ba707-b0b3-44f9-9bc4-4f0a0b5da151"
+    response:
+      status_code: 200
+      json:
+        decisions: !anylist
+      save:
+        json:
+          first_decision_id: decisions[0].decision_id
+          first_decision_value: decisions[0].value
+          first_decision_variant: decisions[0].variant_name
+
+  - name: decide_determinism_check
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "{decide_request_basic.subject_id}"
+        subject_attributes: !force_format_include "{decide_request_basic.subject_attributes}"
+        flag_keys: !force_format_include "{decide_request_basic.flag_keys}"
+        request_id: "e7cf49cd-73e1-412a-aaa8-5a4a92212c72"
+    response:
+      status_code: 200
+      json:
+        decisions: !anylist
+  
+  - name: decide_determinism_check
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "{decide_request_basic.subject_id}"
+        subject_attributes: !force_format_include "{decide_request_basic.subject_attributes}"
+        flag_keys: !force_format_include "{decide_request_basic.flag_keys}"
+        request_id: "e7cf49cd-73e1-412a-aaa8-5a4a92212c72"
+    response:
+      status_code: 200
+      json:
+        decisions: !anylist
+
+  - name: decide_with_request_id_idempotency
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "{decide_request_with_request_id.subject_id}"
+        subject_attributes: !force_format_include "{decide_request_with_request_id.subject_attributes}"
+        flag_keys: !force_format_include "{decide_request_with_request_id.flag_keys}"
+        request_id: "{decide_request_with_request_id.request_id}"
+    response:
+      status_code: 200
+      save:
+        json:
+          idempotent_decision_id: decisions[0].decision_id
+          idempotent_value: decisions[0].value
+  
+  - name: decide_idempotency_repeat
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "{decide_request_with_request_id.subject_id}"
+        subject_attributes: !force_format_include "{decide_request_with_request_id.subject_attributes}"
+        flag_keys: !force_format_include "{decide_request_with_request_id.flag_keys}"
+        request_id: "{decide_request_with_request_id.request_id}"
+    response:
+      status_code: 200
+      json:
+        decisions: !anylist
+  
+  - name: decide_outside_targeting
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "outside-targeting-user"
+        subject_attributes:
+          country: "US"
+          platform: "android"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200
+      json:
+        decisions: !anylist
+  
+  - name: decide_missing_attribute
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "missing-attr-user"
+        subject_attributes:
+          country: "RU"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200
+      json:
+        decisions: !anylist
+
+  - name: pause_experiment_for_default_test
+    request:
+      url: "{api_base_url}/experiments/{decide_experiment_uuid}/pause"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+  
+  - name: decide_without_active_experiment
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "no-experiment-user"
+        subject_attributes:
+          country: "RU"
+          platform: "ios"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200
+      json:
+        decisions: !anylist
+  
+  - name: decide_nonexistent_flag
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "test-user"
+        subject_attributes: {}
+        flag_keys:
+          - "nonexistent_flag_key"
+    response:
+      status_code: 404
+  
+  - name: decide_missing_subject_id
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_attributes: {}
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 422
+  
+  - name: decide_missing_flag_keys
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "test-user"
+        subject_attributes: {}
+    response:
+      status_code: 422
+  
+  - name: decide_empty_flag_keys
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "test-user"
+        subject_attributes: {}
+        flag_keys: []
+    response:
+      status_code: 422
+  
+  - name: decide_without_auth
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      json:
+        subject_id: "test-user"
+        subject_attributes: {}
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 401
+  
+  - name: resume_experiment_for_weight_test
+    request:
+      url: "{api_base_url}/experiments/{decide_experiment_uuid}/resume"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+  
+  - name: decide_weight_distribution_sample_1
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "weight-test-user-001"
+        subject_attributes:
+          country: "RU"
+          platform: "ios"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200
+  
+  - name: decide_weight_distribution_sample_2
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "weight-test-user-002"
+        subject_attributes:
+          country: "RU"
+          platform: "ios"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200
+  
+  - name: decide_weight_distribution_sample_3
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "weight-test-user-003"
+        subject_attributes:
+          country: "RU"
+          platform: "ios"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200

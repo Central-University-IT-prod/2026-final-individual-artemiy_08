@@ -1,0 +1,731 @@
+---
+test_name: Event Types and Metrics Tests
+
+includes:
+  - !include config.yaml
+
+stages:
+  - name: setup_admin_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+        password: "{admin_password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          admin_token: accessToken
+
+  - name: reset_db
+    request:
+      url: "{api_base_url}/test/reset-db"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+        X-Test-Reset-Token: "{test_reset_token}"
+    response:
+      status_code: 204
+
+  - name: create_experimenter_for_forbidden
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "{test_experimenter.full_name}"
+        password: "{test_experimenter.password}"
+        role: "{test_experimenter.role}"
+    response:
+      status_code: 201
+
+  - name: login_as_experimenter_for_event_types
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_experimenter.email}"
+        password: "{test_experimenter.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          experimenter_token: accessToken
+  
+  - name: create_exposure_event_type
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{event_type_exposure.key}"
+        name: "{event_type_exposure.name}"
+        required_fields: !force_format_include "{event_type_exposure.required_fields}"
+        validation_rules: null
+        requires_exposure: !bool "{event_type_exposure.requires_exposure}"
+        is_exposure: !bool "{event_type_exposure.is_exposure}"
+    response:
+      status_code: 201
+      json:
+        key: "{event_type_exposure.key}"
+        name: "{event_type_exposure.name}"
+        required_fields: !anylist
+        validation_rules: null
+        requires_exposure: false
+        is_exposure: true
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: create_click_event_type
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{event_type_click.key}"
+        name: "{event_type_click.name}"
+        required_fields: !force_format_include "{event_type_click.required_fields}"
+        validation_rules: null
+        requires_exposure: !bool "{event_type_click.requires_exposure}"
+        is_exposure: !bool "{event_type_click.is_exposure}"
+    response:
+      status_code: 201
+      json:
+        key: "{event_type_click.key}"
+        name: "{event_type_click.name}"
+        required_fields: !anylist
+        validation_rules: null
+        requires_exposure: true
+        is_exposure: false
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: create_error_event_type
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{event_type_error.key}"
+        name: "{event_type_error.name}"
+        required_fields: !force_format_include "{event_type_error.required_fields}"
+        validation_rules: null
+        requires_exposure: !bool "{event_type_error.requires_exposure}"
+        is_exposure: false
+    response:
+      status_code: 201
+      json:
+        key: "{event_type_error.key}"
+        name: "{event_type_error.name}"
+        required_fields: !anylist
+        validation_rules: null
+        requires_exposure: true
+        is_exposure: false
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: create_event_type_duplicate_key
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{event_type_exposure.key}"
+        name: "Duplicate Exposure"
+        required_fields: []
+        requires_exposure: false
+        is_exposure: true
+    response:
+      status_code: 409
+  
+  - name: create_event_type_missing_required_fields
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "incomplete_event"
+    response:
+      status_code: 422
+
+  - name: create_event_type_without_auth
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      json:
+        key: "noauth_event"
+        name: "No Auth Event"
+        required_fields: []
+        requires_exposure: false
+        is_exposure: false
+    response:
+      status_code: 401
+
+  - name: create_event_type_forbidden
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        key: "forbidden_event"
+        name: "Forbidden Event"
+        required_fields: []
+        requires_exposure: false
+        is_exposure: false
+    response:
+      status_code: 403
+  
+  - name: get_event_type_by_key
+    request:
+      url: "{api_base_url}/event-types/{event_type_exposure.key}"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        key: "{event_type_exposure.key}"
+        name: "{event_type_exposure.name}"
+        required_fields: !anylist
+        validation_rules: null
+        requires_exposure: false
+        is_exposure: true
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: get_event_type_nonexistent
+    request:
+      url: "{api_base_url}/event-types/nonexistent_event_type_key"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 404
+
+  - name: get_event_type_without_auth
+    request:
+      url: "{api_base_url}/event-types/{event_type_exposure.key}"
+      method: GET
+    response:
+      status_code: 401
+
+  - name: list_event_types
+    request:
+      url: "{api_base_url}/event-types"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        items: !anylist
+        total: !anyint
+
+  - name: list_event_types_without_auth
+    request:
+      url: "{api_base_url}/event-types"
+      method: GET
+    response:
+      status_code: 401
+  
+  - name: update_event_type
+    request:
+      url: "{api_base_url}/event-types/{event_type_click.key}"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        name: "Updated Click Event"
+    response:
+      status_code: 200
+      json:
+        key: "{event_type_click.key}"
+        name: "Updated Click Event"
+        required_fields: !anylist
+        validation_rules: null
+        requires_exposure: true
+        is_exposure: false
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: update_event_type_multiple_fields
+    request:
+      url: "{api_base_url}/event-types/{event_type_exposure.key}"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        name: "Exposure Event Renamed"
+        required_fields: ["screen", "section"]
+        requires_exposure: true
+    response:
+      status_code: 200
+      json:
+        key: "{event_type_exposure.key}"
+        name: "Exposure Event Renamed"
+        required_fields: ["screen", "section"]
+        validation_rules: null
+        requires_exposure: true
+        is_exposure: true
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: update_event_type_nonexistent
+    request:
+      url: "{api_base_url}/event-types/nonexistent_key_123"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        name: "Some Name"
+    response:
+      status_code: 404
+
+  - name: update_event_type_empty_name
+    request:
+      url: "{api_base_url}/event-types/{event_type_click.key}"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        name: ""
+    response:
+      status_code: 422
+
+  - name: update_event_type_without_auth
+    request:
+      url: "{api_base_url}/event-types/{event_type_click.key}"
+      method: PATCH
+      json:
+        name: "No Auth Update"
+    response:
+      status_code: 401
+
+  - name: update_event_type_forbidden
+    request:
+      url: "{api_base_url}/event-types/{event_type_click.key}"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        name: "Forbidden Update"
+    response:
+      status_code: 403
+  
+  - name: archive_event_type
+    request:
+      url: "{api_base_url}/event-types/{event_type_error.key}/archive"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        key: "{event_type_error.key}"
+        is_archived: true
+        name: "{event_type_error.name}"
+        required_fields: !anylist
+        validation_rules: null
+        requires_exposure: true
+        is_exposure: false
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: archive_event_type_nonexistent
+    request:
+      url: "{api_base_url}/event-types/nonexistent_archive_key/archive"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 404
+
+  - name: archive_event_type_without_auth
+    request:
+      url: "{api_base_url}/event-types/{event_type_click.key}/archive"
+      method: POST
+    response:
+      status_code: 401
+
+  - name: get_event_type_after_update
+    request:
+      url: "{api_base_url}/event-types/{event_type_exposure.key}"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        key: "{event_type_exposure.key}"
+        name: "Exposure Event Renamed"
+        required_fields: ["screen", "section"]
+        validation_rules: null
+        requires_exposure: true
+        is_exposure: true
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: create_conversion_metric
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{metric_conversion.key}"
+        name: "{metric_conversion.name}"
+        description: "{metric_conversion.description}"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{metric_conversion.aggregation}"
+        value_field: null
+    response:
+      status_code: 201
+      json:
+        key: "{metric_conversion.key}"
+        name: "{metric_conversion.name}"
+        description: "{metric_conversion.description}"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{metric_conversion.aggregation}"
+        value_field: null
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: create_error_rate_metric
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{metric_error_rate.key}"
+        name: "{metric_error_rate.name}"
+        description: "{metric_error_rate.description}"
+        event_type_key: "{metric_error_rate.event_type_key}"
+        aggregation: "{metric_error_rate.aggregation}"
+        value_field: null
+    response:
+      status_code: 201
+      json:
+        key: "{metric_error_rate.key}"
+        name: "{metric_error_rate.name}"
+        description: "{metric_error_rate.description}"
+        event_type_key: "{metric_error_rate.event_type_key}"
+        aggregation: "{metric_error_rate.aggregation}"
+        value_field: null
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: create_metric_duplicate_key
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{metric_conversion.key}"
+        name: "Duplicate Metric"
+        event_type_key: "{event_type_click.key}"
+        aggregation: "count"
+    response:
+      status_code: 409
+  
+  - name: create_metric_invalid_aggregation
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "invalid_agg_metric"
+        name: "Invalid Aggregation"
+        event_type_key: "{event_type_click.key}"
+        aggregation: "{invalid_data.invalid_aggregation}"
+    response:
+      status_code: 422
+  
+  - name: create_metric_nonexistent_event_type
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "invalid_event_metric"
+        name: "Invalid Event Type"
+        event_type_key: "nonexistent_event"
+        aggregation: "count"
+    response:
+      status_code:
+        - 400
+        - 404
+
+  - name: create_metric_without_auth
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      json:
+        key: "noauth_metric"
+        name: "No Auth Metric"
+        event_type_key: "{event_type_click.key}"
+        aggregation: "count"
+    response:
+      status_code: 401
+
+  - name: create_metric_forbidden
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        key: "forbidden_metric"
+        name: "Forbidden Metric"
+        event_type_key: "{event_type_click.key}"
+        aggregation: "count"
+    response:
+      status_code: 403
+
+  - name: get_metric_by_key
+    request:
+      url: "{api_base_url}/metrics/{metric_conversion.key}"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        key: "{metric_conversion.key}"
+        name: "{metric_conversion.name}"
+        description: "{metric_conversion.description}"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{metric_conversion.aggregation}"
+        value_field: null
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: get_metric_nonexistent
+    request:
+      url: "{api_base_url}/metrics/nonexistent_metric_key"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 404
+
+  - name: get_metric_without_auth
+    request:
+      url: "{api_base_url}/metrics/{metric_conversion.key}"
+      method: GET
+    response:
+      status_code: 401
+
+  - name: list_metrics
+    request:
+      url: "{api_base_url}/metrics"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        items: !anylist
+        total: !anyint
+
+  - name: list_metrics_without_auth
+    request:
+      url: "{api_base_url}/metrics"
+      method: GET
+    response:
+      status_code: 401
+  
+  - name: update_metric
+    request:
+      url: "{api_base_url}/metrics/{metric_conversion.key}"
+      method: PUT
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        name: "Updated Conversion Metric"
+        description: "Updated description"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{metric_conversion.aggregation}"
+    response:
+      status_code: 200
+      json:
+        key: "{metric_conversion.key}"
+        name: "Updated Conversion Metric"
+        description: "Updated description"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{metric_conversion.aggregation}"
+        value_field: null
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: get_metric_after_update
+    request:
+      url: "{api_base_url}/metrics/{metric_conversion.key}"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        key: "{metric_conversion.key}"
+        name: "Updated Conversion Metric"
+        description: "Updated description"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{metric_conversion.aggregation}"
+        value_field: null
+        is_archived: false
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: update_metric_nonexistent
+    request:
+      url: "{api_base_url}/metrics/nonexistent_metric_123"
+      method: PUT
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        name: "Some Metric"
+        event_type_key: "{event_type_click.key}"
+        aggregation: "count"
+    response:
+      status_code: 404
+
+  - name: update_metric_invalid_aggregation
+    request:
+      url: "{api_base_url}/metrics/{metric_conversion.key}"
+      method: PUT
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        name: "Conversion Metric"
+        description: "Desc"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{invalid_data.invalid_aggregation}"
+        value_field: null
+    response:
+      status_code: 422
+
+  - name: update_metric_value_field_required
+    request:
+      url: "{api_base_url}/metrics/{metric_conversion.key}"
+      method: PUT
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        name: "Avg Metric"
+        description: "Requires value_field"
+        event_type_key: "{event_type_click.key}"
+        aggregation: "avg_value"
+        value_field: null
+    response:
+      status_code: 422
+
+  - name: update_metric_without_auth
+    request:
+      url: "{api_base_url}/metrics/{metric_conversion.key}"
+      method: PUT
+      json:
+        name: "No Auth Update"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{metric_conversion.aggregation}"
+    response:
+      status_code: 401
+
+  - name: update_metric_forbidden
+    request:
+      url: "{api_base_url}/metrics/{metric_conversion.key}"
+      method: PUT
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        name: "Forbidden Update"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{metric_conversion.aggregation}"
+    response:
+      status_code: 403
+  
+  - name: archive_metric
+    request:
+      url: "{api_base_url}/metrics/{metric_error_rate.key}/archive"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        key: "{metric_error_rate.key}"
+        is_archived: true
+        name: "{metric_error_rate.name}"
+        description: "{metric_error_rate.description}"
+        event_type_key: "{metric_error_rate.event_type_key}"
+        aggregation: "{metric_error_rate.aggregation}"
+        value_field: null
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: archive_metric_nonexistent
+    request:
+      url: "{api_base_url}/metrics/nonexistent_archive_metric/archive"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 404
+
+  - name: archive_metric_without_auth
+    request:
+      url: "{api_base_url}/metrics/{metric_conversion.key}/archive"
+      method: POST
+    response:
+      status_code: 401
+
+  - name: list_metrics_include_archived
+    request:
+      url: "{api_base_url}/metrics"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+      params:
+        include_archived: true
+    response:
+      status_code: 200
+      json:
+        items: !anylist
+        total: !anyint
+
+  - name: list_event_types_include_archived
+    request:
+      url: "{api_base_url}/event-types"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+      params:
+        include_archived: true
+    response:
+      status_code: 200
+      json:
+        items: !anylist
+        total: !anyint

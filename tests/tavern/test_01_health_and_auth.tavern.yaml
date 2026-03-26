@@ -1,0 +1,113 @@
+---
+# Test Suite 1: Health Checks and Authentication
+# Покрывает критерии: B9-1, B9-2, B1-4
+
+test_name: Health and Authentication Tests
+
+includes:
+  - !include config.yaml
+
+stages:
+
+  - name: health_check_liveness
+    request:
+      url: "{api_base_url}/health"
+      method: GET
+      timeout: 5
+    response:
+      status_code: 200
+      json:
+        status: "ok"
+  
+  - name: health_check_readiness
+    max_retries: 36
+    delay_after: 5
+    request:
+      url: "{api_base_url}/ready"
+      method: GET
+    response:
+      status_code: 200
+      json:
+        status: "ready"
+  
+  - name: login_admin_success
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+        password: "{admin_password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          admin_token: accessToken
+          admin_uuid: user.uuid
+
+  - name: reset_db
+    request:
+      url: "{api_base_url}/test/reset-db"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+        X-Test-Reset-Token: "{test_reset_token}"
+    response:
+      status_code: 204
+  
+  - name: login_invalid_email
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{invalid_data.invalid_email}"
+        password: "{admin_password}"
+    response:
+      status_code: 422
+  
+  - name: login_wrong_password
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+        password: "wrong_password"
+    response:
+      status_code: 401
+  
+  - name: login_nonexistent_user
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "nonexistent@test.com"
+        password: "SomePass123!"
+    response:
+      status_code: 401
+  
+  - name: login_missing_email
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        password: "{admin_password}"
+    response:
+      status_code: 422
+  
+  - name: login_missing_password
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+    response:
+      status_code: 422
+  
+  - name: login_empty_credentials
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: ""
+        password: ""
+    response:
+      status_code: 422

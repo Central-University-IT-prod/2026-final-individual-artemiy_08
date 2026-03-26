@@ -1,0 +1,292 @@
+---
+test_name: Feature Flags Tests
+
+includes:
+  - !include config.yaml
+
+stages:
+
+  - name: setup_admin_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+        password: "{admin_password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          admin_token: accessToken
+
+  - name: reset_db
+    request:
+      url: "{api_base_url}/test/reset-db"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+        X-Test-Reset-Token: "{test_reset_token}"
+    response:
+      status_code: 204
+
+  - name: create_string_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{test_flag_string.key}"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+    response:
+      status_code: 201
+      json:
+        key: "{test_flag_string.key}"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: create_number_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{test_flag_number.key}"
+        type: "{test_flag_number.type}"
+        default: !int "{test_flag_number.default}"
+    response:
+      status_code: 201
+      json:
+        key: "{test_flag_number.key}"
+        type: "{test_flag_number.type}"
+        default: !int "{test_flag_number.default}"
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: create_bool_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{test_flag_bool.key}"
+        type: "{test_flag_bool.type}"
+        default: !bool "{test_flag_bool.default}"
+    response:
+      status_code: 201
+      json:
+        key: "{test_flag_bool.key}"
+        type: "{test_flag_bool.type}"
+        default: !bool "{test_flag_bool.default}"
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: create_flag_duplicate_key
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{test_flag_string.key}"
+        type: "string"
+        default: "duplicate"
+    response:
+      status_code: 409
+  
+  - name: create_flag_invalid_type
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "invalid_type_flag"
+        type: "{invalid_data.invalid_flag_type}"
+        default: "value"
+    response:
+      status_code: 422
+  
+  - name: create_flag_missing_required_fields
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "incomplete_flag"
+    response:
+      status_code: 422
+
+  - name: create_flag_with_error_type
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "invalid_type_flag"
+        type: "{test_flag_number.type}"
+        default: "value"
+    response:
+      status_code: 422
+  
+  - name: create_flag_without_auth
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      json:
+        key: "noauth_flag"
+        type: "string"
+        default: "value"
+    response:
+      status_code: 401
+  
+  - name: get_flag_by_key
+    request:
+      url: "{api_base_url}/flags/{test_flag_string.key}"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        key: "{test_flag_string.key}"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: get_flag_nonexistent
+    request:
+      url: "{api_base_url}/flags/nonexistent_flag"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 404
+
+  - name: list_flags_default_pagination
+    request:
+      url: "{api_base_url}/flags"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        items: !anylist
+        total: !anyint
+        page: !anyint
+        size: !anyint
+  
+  - name: list_flags_custom_pagination
+    request:
+      url: "{api_base_url}/flags"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+      params:
+        size: 10
+        page: 0
+    response:
+      status_code: 200
+      json:
+        items: !anylist
+        total: !anyint
+        page: 0
+        size: 10
+  
+  - name: update_flag_default_value
+    request:
+      url: "{api_base_url}/flags/{test_flag_string.key}/default"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        default: "red"
+    response:
+      status_code: 200
+      json:
+        key: "{test_flag_string.key}"
+        type: "{test_flag_string.type}"
+        default: "red"
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: update_flag_default_nonexistent
+    request:
+      url: "{api_base_url}/flags/nonexistent_flag/default"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        default: "value"
+    response:
+      status_code: 404
+
+  - name: create_experimenter_user
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "{test_experimenter.full_name}"
+        password: "{test_experimenter.password}"
+        role: "{test_experimenter.role}"
+        approver_list: null
+        minimum_approval_threshold: null
+    response:
+      status_code: 201
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "{test_experimenter.full_name}"
+        role: "{test_experimenter.role}"
+        is_active: true
+        uuid: !anystr
+        approver_list: !anylist
+        minimum_approval_threshold: 1
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: login_as_experimenter
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_experimenter.email}"
+        password: "{test_experimenter.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          experimenter_token: accessToken
+  
+  - name: experimenter_cannot_create_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        key: "forbidden_flag"
+        type: "string"
+        default: "value"
+    response:
+      status_code: 403
+  
+  - name: experimenter_can_view_flags
+    request:
+      url: "{api_base_url}/flags"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200

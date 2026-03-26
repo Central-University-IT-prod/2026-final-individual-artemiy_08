@@ -1,0 +1,10 @@
+tortoise-orm[asyncpg]
+fastapi[standard]
+uvicorn
+aerich
+python-dotenv
+tomli-w
+pyjwt
+lark
+ruff
+PyYAML>=6.0

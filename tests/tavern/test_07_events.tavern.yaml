@@ -1,0 +1,601 @@
+---
+
+test_name: Events Tests
+
+includes:
+  - !include config.yaml
+
+stages:
+  - name: setup_admin_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+        password: "{admin_password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          admin_token: accessToken
+
+  - name: reset_db
+    request:
+      url: "{api_base_url}/test/reset-db"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+        X-Test-Reset-Token: "{test_reset_token}"
+    response:
+      status_code: 204
+
+  - name: create_experimenter
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "{test_experimenter.full_name}"
+        password: "{test_experimenter.password}"
+        role: "{test_experimenter.role}"
+    response:
+      status_code: 201
+
+  - name: setup_experimenter_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_experimenter.email}"
+        password: "{test_experimenter.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          experimenter_token: accessToken
+  
+  - name: create_approver_user
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_approver.email}"
+        full_name: "{test_approver.full_name}"
+        password: "{test_approver.password}"
+        role: "{test_approver.role}"
+    response:
+      status_code: 201
+
+  - name: setup_approver_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_approver.email}"
+        password: "{test_approver.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          approver_token: accessToken
+
+  - name: create_string_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{test_flag_string.key}"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+    response:
+      status_code: 201
+
+  - name: create_event_type_exposure
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{event_type_exposure.key}"
+        name: "{event_type_exposure.name}"
+        required_fields:  ["screen"]
+        requires_exposure: false
+        is_exposure: true
+    response:
+      status_code: 201
+
+  - name: create_event_type_click
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{event_type_click.key}"
+        name: "{event_type_click.name}"
+        required_fields: ["screen", "element"]
+        requires_exposure: true
+        is_exposure: false
+    response:
+      status_code: 201
+
+  - name: create_metric_conversion
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{metric_conversion.key}"
+        name: "{metric_conversion.name}"
+        description: "{metric_conversion.description}"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{metric_conversion.aggregation}"
+        value_field: null
+    response:
+      status_code: 201
+
+  - name: create_experiment_as_experimenter
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        flag_key: "{test_experiment.flag_key}"
+        name: "{test_experiment.name}"
+        priority: !int "{test_experiment.priority}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants: !force_format_include "{test_experiment.variants}"
+        guardrails: []
+    response:
+      status_code: 201
+      save:
+        json:
+          test_experiment_uuid: uuid
+
+  - name: submit_experiment_for_review
+    request:
+      url: "{api_base_url}/experiments/{test_experiment_uuid}/submit"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+
+  - name: approve_experiment_as_approver
+    request:
+      url: "{api_base_url}/experiments/{test_experiment_uuid}/approve"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        comment: "Approved for test"
+    response:
+      status_code: 200
+
+  - name: start_experiment_from_approved
+    request:
+      url: "{api_base_url}/experiments/{test_experiment_uuid}/start"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+  
+  - name: get_decision_for_events
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "events-test-user-001"
+        subject_attributes:
+          country: "RU"
+          platform: "ios"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200
+      save:
+        json:
+          test_decision_id: decisions[0].decision_id
+  
+  - name: send_exposure_event
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-exposure-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:00:00Z"
+            properties:
+              screen: "checkout"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+  
+  - name: send_click_event
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-click-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_click.key}"
+            timestamp: "2026-02-23T10:01:00Z"
+            properties:
+              screen: "checkout"
+              element: "buy_button"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+  
+  - name: send_batch_events
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-batch-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:05:00Z"
+            properties:
+              screen: "home"
+          - event_id: "evt-batch-002"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_click.key}"
+            timestamp: "2026-02-23T10:06:00Z"
+            properties:
+              screen: "home"
+              element: "banner"
+    response:
+      status_code: 200
+      json:
+        accepted: 2
+        duplicates: 0
+        rejected: 0
+        errors: []
+  
+  - name: send_duplicate_event
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-exposure-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:00:00Z"
+            properties:
+              screen: "checkout"
+    response:
+      status_code: 200
+      json:
+        accepted: 0
+        duplicates: 1
+        rejected: 0
+        errors: []
+  
+  - name: send_batch_with_duplicate
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-dedup-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:10:00Z"
+            properties:
+              screen: "test"
+          - event_id: "evt-dedup-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:10:00Z"
+            properties:
+              screen: "test"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 1
+        rejected: 0
+        errors: []
+  
+  - name: send_event_invalid_timestamp
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-invalid-ts-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "not-a-timestamp"
+            properties:
+              screen: "test"
+    response:
+      status_code: 200
+      json:
+        accepted: 0
+        duplicates: 0
+        rejected: 1
+        errors:
+          - event_id: "evt-invalid-ts-001"
+            code: "INVALID_TIMESTAMP"
+            message: 'timestamp must be RFC3339 date-time'
+  
+  - name: send_event_missing_required_field
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-missing-field-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:15:00Z"
+            properties: {}
+    response:
+      status_code: 200
+      json:
+        accepted: 0
+        duplicates: 0
+        rejected: 1
+        errors:
+          - event_id: "evt-missing-field-001"
+            code: "MISSING_REQUIRED_FIELDS"
+            message: 'Missing required fields: screen'
+  
+  - name: send_event_missing_system_field
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-missing-sys-001"
+            decision_id: "{test_decision_id}"
+            timestamp: "2026-02-23T10:20:00Z"
+            properties:
+              screen: "test"
+    response:
+      status_code: 200
+      json:
+        accepted: 0
+        rejected: 1
+        duplicates: 0
+        errors:
+          - event_id: "evt-missing-sys-001"
+            code: "MISSING_REQUIRED_FIELDS"
+            message: 'Missing required fields: type'
+  
+  - name: send_event_unknown_type
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-unknown-type-001"
+            decision_id: "{test_decision_id}"
+            type: "unknown_event_type"
+            timestamp: "2026-02-23T10:25:00Z"
+            properties:
+              screen: "test"
+    response:
+      status_code: 200
+      json:
+        accepted: 0
+        rejected: 1
+        duplicates: 0
+        errors:
+          - event_id: "evt-unknown-type-001"
+            code: "UNKNOWN_EVENT_TYPE"
+            message: 'Unknown event type'
+  
+  - name: send_event_nonexistent_decision
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-bad-decision-001"
+            decision_id: "nonexistent-decision-id"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:30:00Z"
+            properties:
+              screen: "test"
+    response:
+      status_code: 200
+      json:
+        accepted: 0
+        rejected: 1
+        duplicates: 0
+        errors:
+          - event_id: "evt-bad-decision-001"
+            code: "DECISION_NOT_FOUND"
+            message: 'Decision does not exist'
+  
+  - name: send_event_invalid_properties_type
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-bad-props-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:35:00Z"
+            properties: "not-a-dict"
+    response:
+      status_code: 200
+      json:
+        accepted: 0
+        rejected: 1
+        duplicates: 0
+        errors:
+          - event_id: "evt-bad-props-001"
+            code: "INVALID_PROPERTIES"
+            message: 'properties must be an object'
+  
+  - name: send_mixed_batch
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-mixed-valid-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:40:00Z"
+            properties:
+              screen: "mixed"
+          - event_id: "evt-exposure-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:00:00Z"
+            properties:
+              screen: "checkout"
+          - event_id: "evt-mixed-invalid-001"
+            decision_id: "{test_decision_id}"
+            type: "unknown_type"
+            timestamp: "2026-02-23T10:41:00Z"
+            properties:
+              screen: "mixed"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 1
+        rejected: 1
+        errors:
+          - event_id: "evt-mixed-invalid-001"
+            code: "UNKNOWN_EVENT_TYPE"
+            message: 'Unknown event type'
+  
+  - name: send_event_without_auth
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      json:
+        events:
+          - event_id: "evt-noauth-001"
+            decision_id: "{test_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T10:45:00Z"
+            properties:
+              screen: "test"
+    response:
+      status_code: 401
+  
+  - name: get_decision_for_ooo_test
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "ooo-test-user-001"
+        subject_attributes:
+          country: "RU"
+          platform: "ios"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200
+      save:
+        json:
+          ooo_decision_id: decisions[0].decision_id
+  
+  - name: send_click_before_exposure
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-ooo-click-001"
+            decision_id: "{ooo_decision_id}"
+            type: "{event_type_click.key}"
+            timestamp: "2026-02-23T11:01:00Z"
+            properties:
+              screen: "ooo_test"
+              element: "button"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        rejected: 0
+        duplicates: 0
+        errors: []
+  
+  - name: send_exposure_after_click
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "evt-ooo-exposure-001"
+            decision_id: "{ooo_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "2026-02-23T11:00:00Z"
+            properties:
+              screen: "ooo_test"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        rejected: 0
+        duplicates: 0
+        errors: []

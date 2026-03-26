@@ -1,0 +1,173 @@
+---
+name: LOTTY A/B Platform Test Configuration
+
+variables:
+  # API Configuration
+  api_base_url: http://localhost:80/api/v1
+  timestamp: "2026-02-24T20:02:00Z"
+  test_reset_token: "local-test-reset-token"
+  
+  # Admin User Credentials (default from docker-compose)
+  admin_email: admin@mail.ru
+  admin_password: "123123123aA!"
+  admin_fullname: "Test Test"
+  
+  # Test Users Data
+  test_experimenter:
+    email: "experimenter@test.com"
+    full_name: "Test Experimenter"
+    password: "TestPass123!"
+    role: "EXPERIMENTER"
+  
+  test_approver:
+    email: "approver@test.com"
+    full_name: "Test Approver"
+    password: "TestPass123!"
+    role: "APPROVER"
+  
+  test_viewer:
+    email: "viewer@test.com"
+    full_name: "Test Viewer"
+    password: "TestPass123!"
+    role: "VIEWER"
+  
+  # Feature Flags Test Data
+  test_flag_string:
+    key: "test_button_color"
+    type: "string"
+    default: "green"
+  
+  test_flag_number:
+    key: "test_max_items"
+    type: "number"
+    default: 10
+  
+  test_flag_bool:
+    key: "test_feature_enabled"
+    type: "bool"
+    default: false
+  
+  # Event Types Test Data
+  event_type_exposure:
+    key: "test_exposure"
+    name: "Test Exposure Event"
+    required_fields: ["screen"]
+    requires_exposure: false
+    is_exposure: true
+  
+  event_type_click:
+    key: "test_click"
+    name: "Test Click Event"
+    required_fields: ["screen", "element"]
+    requires_exposure: true
+    is_exposure: false
+  
+  event_type_error:
+    key: "test_error"
+    name: "Test Error Event"
+    required_fields: ["error_code"]
+    requires_exposure: true
+    is_exposure: false
+  
+  # Metrics Test Data
+  metric_conversion:
+    key: "test_click_conversion"
+    name: "Test Click Conversion Rate"
+    description: "Test conversion metric"
+    event_type_key: "test_click"
+    aggregation: "conversion_rate"
+    value_field: null
+  
+  metric_error_rate:
+    key: "test_error_rate"
+    name: "Test Error Rate"
+    description: "Test error rate metric"
+    event_type_key: "test_error"
+    aggregation: "error_rate"
+    value_field: null
+  
+  # Experiment Test Data
+  test_experiment:
+    flag_key: "test_button_color"
+    name: "Test Button Color Experiment"
+    priority: 100
+    audience_share: 0.9
+    targeting_rule: "country IN ['RU', 'KZ'] AND platform == 'ios'"
+    primary_metric_key: "test_click_conversion"
+    variants:
+      - name: "A"
+        value: "green"
+        weight: 0.3
+        is_control: true
+      - name: "B"
+        value: "blue"
+        weight: 0.6
+        is_control: false
+  
+  # Decide Request Test Data
+  decide_request_basic:
+    subject_id: "test-user-001"
+    subject_attributes:
+      country: "RU"
+      platform: "ios"
+      app_version: "2.1.0"
+    flag_keys: ["test_button_color"]
+  
+  decide_request_with_request_id:
+    subject_id: "test-user-002"
+    subject_attributes:
+      country: "RU"
+      platform: "ios"
+    flag_keys: ["test_button_color"]
+    request_id: "test-req-001"
+  
+  # Subject IDs for testing
+  test_subjects:
+    - "test-user-001"
+    - "test-user-002"
+    - "test-user-003"
+    - "test-user-004"
+    - "test-user-005"
+  
+  # Guardrail Test Data
+  test_guardrail:
+    metric_key: "test_error_rate"
+    threshold: 0.1
+    window_minutes: 5
+    action: "pause"
+  
+  # Time ranges for reports
+  report_time_range:
+    from: "2026-02-01T00:00:00Z"
+    to: "2026-02-28T23:59:59Z"
+  
+  # Pagination defaults
+  pagination:
+    default_size: 50
+    default_page: 0
+    max_size: 100
+  
+  # Invalid data for negative tests
+  invalid_data:
+    invalid_email: "not-an-email"
+    invalid_password: "123"
+    invalid_flag_type: "invalid_type"
+    invalid_aggregation: "invalid_agg"
+    invalid_role: "INVALID_ROLE"
+    invalid_uuid: "not-a-uuid"
+    nonexistent_uuid: "550e8400-e29b-41d4-a716-446655440099"
+    empty_string: ""
+    negative_number: -1
+    over_one: 1.5
+  
+  # Expected error codes
+  error_codes:
+    bad_request: "BAD_REQUEST"
+    unauthorized: "UNAUTHORIZED"
+    forbidden: "FORBIDDEN"
+    not_found: "NOT_FOUND"
+    conflict: "CONFLICT"
+    email_already_exists: "EMAIL_ALREADY_EXISTS"
+    validation_error: "VALIDATION_ERROR"
+    validation_failed: "VALIDATION_FAILED"
+    invalid_state_transition: "INVALID_STATE_TRANSITION"

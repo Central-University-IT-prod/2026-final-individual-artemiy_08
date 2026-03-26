@@ -1,0 +1,306 @@
+---
+test_name: Integration Happy Path Test
+
+includes:
+  - !include config.yaml
+
+stages:
+  - name: e2e_login_admin
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+        password: "{admin_password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          e2e_admin_token: accessToken
+
+  - name: reset_db
+    request:
+      url: "{api_base_url}/test/reset-db"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_admin_token}"
+        X-Test-Reset-Token: "{test_reset_token}"
+    response:
+      status_code: 204
+
+  - name: e2e_create_users
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_admin_token}"
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "{test_experimenter.full_name}"
+        password: "{test_experimenter.password}"
+        role: "{test_experimenter.role}"
+    response:
+      status_code: 201
+
+  - name: e2e_create_approver
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_admin_token}"
+      json:
+        email: "{test_approver.email}"
+        full_name: "{test_approver.full_name}"
+        password: "{test_approver.password}"
+        role: "{test_approver.role}"
+    response:
+      status_code: 201
+  
+  - name: e2e_login_experimenter
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_experimenter.email}"
+        password: "{test_experimenter.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          e2e_experimenter_token: accessToken
+  
+  - name: e2e_login_approver
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_approver.email}"
+        password: "{test_approver.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          e2e_approver_token: accessToken
+  
+  - name: e2e_create_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_admin_token}"
+      json:
+        key: "e2e_test_flag"
+        type: "string"
+        default: "control_value"
+    response:
+      status_code: 201
+      json:
+        key: "e2e_test_flag"
+        default: "control_value"
+        type: "string"
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: e2e_create_exposure_event_type
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_admin_token}"
+      json:
+        key: "e2e_exposure"
+        name: "E2E Exposure Event"
+        required_fields: ["screen"]
+        requires_exposure: false
+        is_exposure: true
+    response:
+      status_code: 201
+  
+  - name: e2e_create_conversion_event_type
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_admin_token}"
+      json:
+        key: "e2e_conversion"
+        name: "E2E Conversion Event"
+        required_fields: ["screen", "action"]
+        requires_exposure: true
+        is_exposure: false
+    response:
+      status_code: 201
+  
+  - name: e2e_create_metric
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_admin_token}"
+      json:
+        key: "e2e_conversion_rate"
+        name: "E2E Conversion Rate"
+        description: "End-to-end test conversion metric"
+        event_type_key: "e2e_conversion"
+        aggregation: "conversion_rate"
+        value_field: null
+    response:
+      status_code: 201
+  
+  - name: e2e_create_experiment
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_experimenter_token}"
+      json:
+        flag_key: "e2e_test_flag"
+        name: "E2E Test Experiment"
+        priority: 100
+        audience_share: 0.5
+        targeting_rule: "platform == 'web'"
+        primary_metric_key: "e2e_conversion_rate"
+        metric_keys:
+          - "e2e_conversion_rate"
+        variants:
+          - name: "control"
+            value: "control_value"
+            weight: 0.25
+            is_control: true
+          - name: "treatment"
+            value: "treatment_value"
+            weight: 0.25
+            is_control: false
+        guardrails: []
+    response:
+      status_code: 201
+      save:
+        json:
+          e2e_experiment_uuid: uuid
+  
+  - name: e2e_submit_experiment
+    request:
+      url: "{api_base_url}/experiments/{e2e_experiment_uuid}/submit"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_experimenter_token}"
+    response:
+      status_code: 200
+  
+  - name: e2e_approve_experiment
+    request:
+      url: "{api_base_url}/experiments/{e2e_experiment_uuid}/approve"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_admin_token}"
+      json:
+        comment: "E2E test approval"
+    response:
+      status_code: 200
+  
+  - name: e2e_start_experiment
+    request:
+      url: "{api_base_url}/experiments/{e2e_experiment_uuid}/start"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_experimenter_token}"
+    response:
+      status_code: 200
+  
+  - name: e2e_decide_get_variant
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_experimenter_token}"
+      json:
+        subject_id: "e2e-test-user-001"
+        subject_attributes:
+          platform: "web"
+          country: "RU"
+        flag_keys:
+          - "e2e_test_flag"
+    response:
+      status_code: 200
+      json:
+        decisions: !anylist
+      save:
+        json:
+          e2e_decision_id: decisions[0].decision_id
+          e2e_variant_value: decisions[0].value
+  
+  - name: e2e_send_exposure_event
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_experimenter_token}"
+      json:
+        events:
+          - event_id: "e2e-exposure-001"
+            decision_id: "{e2e_decision_id}"
+            type: "e2e_exposure"
+            timestamp: "2026-02-23T12:00:00Z"
+            properties:
+              screen: "homepage"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+  
+  - name: e2e_send_conversion_event
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_experimenter_token}"
+      json:
+        events:
+          - event_id: "e2e-conversion-001"
+            decision_id: "{e2e_decision_id}"
+            type: "e2e_conversion"
+            timestamp: "2026-02-23T12:05:00Z"
+            properties:
+              screen: "homepage"
+              action: "signup"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+  
+  - name: e2e_get_report
+    request:
+      url: "{api_base_url}/reports/{e2e_experiment_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {e2e_experimenter_token}"
+      params:
+        from: "2026-02-23T00:00:00Z"
+        to: "2026-02-24T00:00:00Z"
+    response:
+      status_code: 200
+      json:
+        experiment_id: "{e2e_experiment_uuid}"
+        primary_metric_key: "e2e_conversion_rate"
+        overall:
+          metrics: !anylist
+        variants: !anylist
+        period: !anydict
+  
+  - name: e2e_complete_experiment
+    request:
+      url: "{api_base_url}/experiments/{e2e_experiment_uuid}/complete"
+      method: POST
+      headers:
+        Authorization: "Bearer {e2e_experimenter_token}"
+      json:
+        outcome: "rollout"
+        comment: "E2E test completed successfully - treatment variant showed positive results"
+    response:
+      status_code: 200

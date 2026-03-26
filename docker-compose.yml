@@ -1,0 +1,55 @@
+services:
+  api:
+    networks: [ isolated ]
+    platform: linux/amd64
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "80:80"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=prod_final
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - ADMIN_EMAIL=admin@mail.ru
+      - ADMIN_FULLNAME=Test Test
+      - ADMIN_PASSWORD=123123123aA!
+      - ENABLE_TEST_ENDPOINTS=1
+      - TEST_RESET_TOKEN=local-test-reset-token
+      - SECRET_KEY=
+
+    healthcheck:
+      test: [ "CMD", "curl", "-fsS", "http://localhost:80/api/v1/health" ]
+      interval: 5s
+      timeout: 2s
+      retries: 20
+      start_period: 10s
+
+  postgres:
+    image: postgres:16-alpine
+    networks: [ isolated ]
+    container_name: postgres
+    expose:
+      - "5432"
+    environment:
+      POSTGRES_DB: prod_final
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d prod_final -h 127.0.0.1 -p 5432" ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+networks:
+  isolated:
+#    internal: true
+
+volumes:
+  postgres_data:

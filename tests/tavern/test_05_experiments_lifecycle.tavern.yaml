@@ -1,0 +1,765 @@
+test_name: Experiments Lifecycle Tests
+
+includes:
+  - !include config.yaml
+
+stages:
+  - name: setup_admin_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+        password: "{admin_password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          admin_token: accessToken
+          admin_uuid: user.uuid
+
+  - name: reset_db
+    request:
+      url: "{api_base_url}/test/reset-db"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+        X-Test-Reset-Token: "{test_reset_token}"
+    response:
+      status_code: 204
+
+  - name: create_test_users
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "{test_experimenter.full_name}"
+        password: "{test_experimenter.password}"
+        role: "{test_experimenter.role}"
+    response:
+      status_code: 201
+
+  - name: create_approver_user
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_approver.email}"
+        full_name: "{test_approver.full_name}"
+        password: "{test_approver.password}"
+        role: "{test_approver.role}"
+    response:
+      status_code: 201
+
+  - name: create_viewer_user
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_viewer.email}"
+        full_name: "{test_viewer.full_name}"
+        password: "{test_viewer.password}"
+        role: "{test_viewer.role}"
+    response:
+      status_code: 201
+  
+  - name: setup_experimenter_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_experimenter.email}"
+        password: "{test_experimenter.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          experimenter_token: accessToken
+          experimenter_uuid: user.uuid
+  
+  - name: setup_approver_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_approver.email}"
+        password: "{test_approver.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          approver_token: accessToken
+          approver_uuid: user.uuid
+  
+  - name: setup_viewer_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_viewer.email}"
+        password: "{test_viewer.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          viewer_token: accessToken
+
+  - name: create_string_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{test_flag_string.key}"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+    response:
+      status_code: 201
+      json:
+        key: "{test_experiment.flag_key}"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: create_experiment_as_experimenter
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        flag_key: "{test_experiment.flag_key}"
+        name: "{test_experiment.name}"
+        priority: !int "{test_experiment.priority}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants: !force_format_include "{test_experiment.variants}"
+        guardrails: []
+    response:
+      status_code: 201
+      json:
+        uuid: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        name: "{test_experiment.name}"
+        status: "draft"
+        version: 1
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !int "{test_experiment.priority}"
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        result: null
+        guardrails: []
+      save:
+        json:
+          experiment_uuid: uuid
+  
+  - name: create_experiment_invalid_weights
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        flag_key: "{test_experiment.flag_key}"
+        name: "Invalid Weights Experiment"
+        priority: 100
+        audience_share: 0.2
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants:
+          - name: "A"
+            value: "green"
+            weight: 0.05
+            is_control: true
+          - name: "B"
+            value: "blue"
+            weight: 0.05
+            is_control: false
+    response:
+      status_code: 422
+  
+  - name: create_experiment_no_control_variant
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        flag_key: "{test_experiment.flag_key}"
+        name: "No Control Experiment"
+        priority: 100
+        audience_share: 0.2
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants:
+          - name: "A"
+            value: "green"
+            weight: 0.1
+            is_control: false
+          - name: "B"
+            value: "blue"
+            weight: 0.1
+            is_control: false
+    response:
+      status_code: 422
+  
+  - name: create_experiment_as_viewer
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {viewer_token}"
+      json:
+        flag_key: "{test_experiment.flag_key}"
+        name: "Forbidden Experiment"
+        priority: 100
+        audience_share: 0.9
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants: !force_format_include "{test_experiment.variants}"
+    response:
+      status_code: 403
+  
+  - name: get_experiment_by_id
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        uuid: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        name: "{test_experiment.name}"
+        status: "draft"
+        version: 1
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !int "{test_experiment.priority}"
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        result: null
+        guardrails: []
+  
+  - name: list_experiments
+    request:
+      url: "{api_base_url}/experiments"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        items: !anylist
+        total: !anyint
+  
+  - name: update_experiment_in_draft
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}"
+      method: PUT
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        name: "Updated Experiment Name"
+        priority: 90
+        audience_share: 0.9
+        targeting_rule: "{test_experiment.targeting_rule}"
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants: !force_format_include "{test_experiment.variants}"
+        guardrails: []
+    response:
+      status_code: 200
+      json:
+        uuid: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        name: "Updated Experiment Name"
+        status: "draft"
+        version: 2
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !int "90"
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        result: null
+        guardrails: []
+  
+  - name: submit_experiment_for_review
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}/submit"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        uuid: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        name: "Updated Experiment Name"
+        status: "in_review"
+        version: 2
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !anyint
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        result: null
+        guardrails: []
+  
+  - name: submit_already_submitted_experiment
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}/submit"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 409
+
+  - name: approve_experiment_as_viewer
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}/approve"
+      method: POST
+      headers:
+        Authorization: "Bearer {viewer_token}"
+      json:
+        comment: "Trying to approve"
+    response:
+      status_code: 403
+  
+  - name: approve_experiment_as_approver
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}/approve"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        comment: "Looks good, approved"
+    response:
+      status_code: 200
+      json:
+        uuid: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        name: "Updated Experiment Name"
+        status: "approved"
+        version: 2
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !anyint
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        result: null
+        guardrails: []
+
+  - name: create_experiment_for_reject
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        flag_key: "{test_experiment.flag_key}"
+        name: "Rejected Experiment"
+        priority: 100
+        audience_share: 0.9
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants: !force_format_include "{test_experiment.variants}"
+        guardrails: []
+    response:
+      status_code: 201
+      save:
+        json:
+          rejected_experiment_uuid: uuid
+
+  - name: submit_rejected_experiment_for_review
+    request:
+      url: "{api_base_url}/experiments/{rejected_experiment_uuid}/submit"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+
+  - name: reject_experiment_as_approver
+    request:
+      url: "{api_base_url}/experiments/{rejected_experiment_uuid}/reject"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        comment: "Rejected for changes"
+    response:
+      status_code: 200
+
+  - name: reset_rejected_experiment_to_draft_forbidden_for_viewer
+    request:
+      url: "{api_base_url}/experiments/{rejected_experiment_uuid}/reset"
+      method: POST
+      headers:
+        Authorization: "Bearer {viewer_token}"
+    response:
+      status_code: 403
+
+  - name: reset_rejected_experiment_to_draft
+    request:
+      url: "{api_base_url}/experiments/{rejected_experiment_uuid}/reset"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+
+  - name: submit_reset_experiment_again
+    request:
+      url: "{api_base_url}/experiments/{rejected_experiment_uuid}/submit"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+
+  - name: start_experiment_from_approved
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}/start"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        uuid: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        name: "Updated Experiment Name"
+        status: "running"
+        version: 2
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !anyint
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        result: null
+        guardrails: []
+
+  - name: create_string_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "test_another_flag"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+    response:
+      status_code: 201
+      json:
+        key: "test_another_flag"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: start_experiment_from_draft
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        flag_key: "test_another_flag"
+        name: "Draft Experiment"
+        priority: 100
+        audience_share: 0.1
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants:
+          - name: "A"
+            value: "value1"
+            weight: 0.05
+            is_control: true
+          - name: "B"
+            value: "value2"
+            weight: 0.05
+            is_control: false
+    response:
+      status_code: 201
+      save:
+        json:
+          draft_experiment_uuid: uuid
+  
+  - name: try_start_draft_experiment
+    request:
+      url: "{api_base_url}/experiments/{draft_experiment_uuid}/start"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 409
+  
+  - name: pause_running_experiment
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}/pause"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        uuid: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        name: "Updated Experiment Name"
+        status: "paused"
+        version: 2
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !anyint
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        result: null
+        guardrails: []
+  
+  - name: resume_paused_experiment
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}/resume"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        uuid: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        name: "Updated Experiment Name"
+        status: "running"
+        version: 2
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !anyint
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        result: null
+        guardrails: []
+  
+  - name: complete_experiment_with_rollout
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}/complete"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        outcome: "rollout"
+        comment: "Variant B showed 15% improvement in conversion rate"
+    response:
+      status_code: 200
+      json:
+        uuid: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        name: "Updated Experiment Name"
+        status: "completed"
+        version: 2
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !anyint
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        result: "rollout"
+        guardrails: []
+
+  - name: create_string_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "test_complete_flag"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+    response:
+      status_code: 201
+      json:
+        key: "test_complete_flag"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: complete_experiment_without_comment
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        flag_key: "test_complete_flag"
+        name: "Complete Test Experiment"
+        priority: 100
+        audience_share: 0.1
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants:
+          - name: "A"
+            value: "val1"
+            weight: 0.05
+            is_control: true
+          - name: "B"
+            value: "val2"
+            weight: 0.05
+            is_control: false
+    response:
+      status_code: 201
+      save:
+        json:
+          complete_test_uuid: uuid
+  
+  - name: submit_complete_test
+    request:
+      url: "{api_base_url}/experiments/{complete_test_uuid}/submit"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+  
+  - name: approve_complete_test
+    request:
+      url: "{api_base_url}/experiments/{complete_test_uuid}/approve"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        comment: "Approved"
+    response:
+      status_code: 200
+  
+  - name: start_complete_test
+    request:
+      url: "{api_base_url}/experiments/{complete_test_uuid}/start"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        uuid: !anystr
+        flag_key: "test_complete_flag"
+        name: "Complete Test Experiment"
+        status: "running"
+        version: 1
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !int "100"
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !float "0.1"
+        targeting_rule: null
+        result: null
+        guardrails: []
+  
+  - name: try_complete_without_comment
+    request:
+      url: "{api_base_url}/experiments/{complete_test_uuid}/complete"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        outcome: "rollback"
+        comment: ""
+    response:
+      status_code: 422
+  
+  - name: archive_completed_experiment
+    request:
+      url: "{api_base_url}/experiments/{experiment_uuid}/archive"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        uuid: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        name: "Updated Experiment Name"
+        status: "archived"
+        version: 2
+        owner_id: "{experimenter_uuid}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        variants: !anylist
+        priority: !anyint
+        created_at: !anystr
+        updated_at: !anystr
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        audience_share: !anyfloat
+        targeting_rule: "{test_experiment.targeting_rule}"
+        result: "rollout"
+        guardrails: []

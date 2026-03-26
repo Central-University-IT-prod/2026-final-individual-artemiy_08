@@ -1,0 +1,839 @@
+---
+test_name: Guardrails and Reports Tests
+
+includes:
+  - !include config.yaml
+
+stages:
+  - name: setup_admin_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+        password: "{admin_password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          admin_token: accessToken
+
+  - name: reset_db
+    request:
+      url: "{api_base_url}/test/reset-db"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+        X-Test-Reset-Token: "{test_reset_token}"
+    response:
+      status_code: 204
+
+  - name: create_experimenter
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "{test_experimenter.full_name}"
+        password: "{test_experimenter.password}"
+        role: "{test_experimenter.role}"
+    response:
+      status_code: 201
+
+  - name: setup_experimenter_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_experimenter.email}"
+        password: "{test_experimenter.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          experimenter_token: accessToken
+  
+  - name: create_approver_user
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_approver.email}"
+        full_name: "{test_approver.full_name}"
+        password: "{test_approver.password}"
+        role: "{test_approver.role}"
+    response:
+      status_code: 201
+
+  - name: setup_approver_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_approver.email}"
+        password: "{test_approver.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          approver_token: accessToken
+
+  - name: create_string_flag
+    request:
+      url: "{api_base_url}/flags"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{test_flag_string.key}"
+        type: "{test_flag_string.type}"
+        default: "{test_flag_string.default}"
+    response:
+      status_code: 201
+
+  - name: create_event_type_exposure
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{event_type_exposure.key}"
+        name: "{event_type_exposure.name}"
+        required_fields: [ "screen" ]
+        requires_exposure: false
+        is_exposure: true
+    response:
+      status_code: 201
+
+  - name: create_event_type_click
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{event_type_click.key}"
+        name: "{event_type_click.name}"
+        required_fields: [ "screen", "element" ]
+        requires_exposure: true
+        is_exposure: false
+    response:
+      status_code: 201
+
+  - name: create_metric_conversion
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{metric_conversion.key}"
+        name: "{metric_conversion.name}"
+        description: "{metric_conversion.description}"
+        event_type_key: "{metric_conversion.event_type_key}"
+        aggregation: "{metric_conversion.aggregation}"
+        value_field: null
+    response:
+      status_code: 201
+
+  - name: create_event_type_error
+    request:
+      url: "{api_base_url}/event-types"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{event_type_error.key}"
+        name: "{event_type_error.name}"
+        required_fields: [ "error_code" ]
+        requires_exposure: true
+        is_exposure: false
+    response:
+      status_code: 201
+
+  - name: create_metric_error_rate
+    request:
+      url: "{api_base_url}/metrics"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        key: "{metric_error_rate.key}"
+        name: "{metric_error_rate.name}"
+        description: "{metric_error_rate.description}"
+        event_type_key: "{metric_error_rate.event_type_key}"
+        aggregation: "{metric_error_rate.aggregation}"
+        value_field: null
+    response:
+      status_code: 201
+
+  - name: create_experiment_as_experimenter
+    request:
+      url: "{api_base_url}/experiments"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        flag_key: "{test_experiment.flag_key}"
+        name: "{test_experiment.name}"
+        priority: !int "{test_experiment.priority}"
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys:
+          - "{test_experiment.primary_metric_key}"
+        variants: !force_format_include "{test_experiment.variants}"
+        guardrails: []
+    response:
+      status_code: 201
+      save:
+        json:
+          decide_experiment_uuid: uuid
+
+  - name: create_guardrail_for_experiment
+    request:
+      url: "{api_base_url}/guardrails"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        experiment_id: "{decide_experiment_uuid}"
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: !float "{test_guardrail.threshold}"
+        window_minutes: !int "{test_guardrail.window_minutes}"
+        action: "{test_guardrail.action}"
+    response:
+      status_code: 201
+      json:
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: !float "{test_guardrail.threshold}"
+        window_minutes: !int "{test_guardrail.window_minutes}"
+        action: "{test_guardrail.action}"
+        experiment_id: !anystr
+        uuid: !anystr
+        created_at: !anystr
+        updated_at: !anystr
+      save:
+        json:
+          guardrail_uuid: uuid
+
+  - name: create_guardrail_for_delete
+    request:
+      url: "{api_base_url}/guardrails"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        experiment_id: "{decide_experiment_uuid}"
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: !float "{test_guardrail.threshold}"
+        window_minutes: !int "{test_guardrail.window_minutes}"
+        action: "{test_guardrail.action}"
+    response:
+      status_code: 201
+      json:
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: !float "{test_guardrail.threshold}"
+        window_minutes: !int "{test_guardrail.window_minutes}"
+        action: "{test_guardrail.action}"
+        experiment_id: !anystr
+        uuid: !anystr
+        created_at: !anystr
+        updated_at: !anystr
+      save:
+        json:
+          guardrail_to_delete_uuid: uuid
+
+  - name: update_guardrail
+    request:
+      url: "{api_base_url}/guardrails/{guardrail_uuid}"
+      method: PUT
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: 0.15
+        window_minutes: 10
+        action: "rollback"
+    response:
+      status_code: 200
+      json:
+        uuid: "{guardrail_uuid}"
+        threshold: 0.15
+        window_minutes: 10
+        action: "rollback"
+        metric_key: "{test_guardrail.metric_key}"
+        experiment_id: !anystr
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: update_guardrail_restore_initial
+    request:
+      url: "{api_base_url}/guardrails/{guardrail_uuid}"
+      method: PUT
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: !float "{test_guardrail.threshold}"
+        window_minutes: !int "{test_guardrail.window_minutes}"
+        action: "{test_guardrail.action}"
+    response:
+      status_code: 200
+      json:
+        uuid: "{guardrail_uuid}"
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: !float "{test_guardrail.threshold}"
+        window_minutes: !int "{test_guardrail.window_minutes}"
+        action: "{test_guardrail.action}"
+        experiment_id: !anystr
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: delete_guardrail_before_start
+    request:
+      url: "{api_base_url}/guardrails/{guardrail_to_delete_uuid}"
+      method: DELETE
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 204
+
+
+  - name: submit_experiment_for_review
+    request:
+      url: "{api_base_url}/experiments/{decide_experiment_uuid}/submit"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+
+  - name: approve_experiment_as_approver
+    request:
+      url: "{api_base_url}/experiments/{decide_experiment_uuid}/approve"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        comment: "Approved for tests"
+    response:
+      status_code: 200
+
+  - name: start_experiment_from_approved
+    request:
+      url: "{api_base_url}/experiments/{decide_experiment_uuid}/start"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        uuid: "{decide_experiment_uuid}"
+        flag_key: "{test_experiment.flag_key}"
+        name: "{test_experiment.name}"
+        status: "running"
+        version: !anyint
+        priority: !anyint
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        owner_id: !anystr
+        result: null
+        variants: !anylist
+        guardrails: !anylist
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: get_decision_for_guardrails_report
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "guardrails-report-user-001"
+        subject_attributes:
+          country: "RU"
+          platform: "ios"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200
+      save:
+        json:
+          guardrails_decision_id: decisions[0].decision_id
+
+  - name: send_guardrails_exposure_event
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "gr-exposure-001"
+            decision_id: "{guardrails_decision_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "{timestamp}"
+            properties:
+              screen: "guardrails"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+
+  - name: send_guardrails_click_event
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "gr-click-001"
+            decision_id: "{guardrails_decision_id}"
+            type: "{event_type_click.key}"
+            timestamp: "{timestamp}"
+            properties:
+              screen: "guardrails"
+              element: "button"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+
+  - name: send_guardrails_error_event
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "gr-error-001"
+            decision_id: "{guardrails_decision_id}"
+            type: "{event_type_error.key}"
+            timestamp: "{timestamp}"
+            properties:
+              error_code: "GR_ERROR"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+
+  - name: get_decision_for_guardrails_report_user_002
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "guardrails-report-user-002"
+        subject_attributes:
+          country: "RU"
+          platform: "ios"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200
+      save:
+        json:
+          guardrails_decision_2_id: decisions[0].decision_id
+
+  - name: send_guardrails_exposure_event_user_002
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "gr-exposure-002"
+            decision_id: "{guardrails_decision_2_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "{timestamp}"
+            properties:
+              screen: "guardrails"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+
+  - name: send_guardrails_click_event_user_002
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "gr-click-002"
+            decision_id: "{guardrails_decision_2_id}"
+            type: "{event_type_click.key}"
+            timestamp: "{timestamp}"
+            properties:
+              screen: "guardrails"
+              element: "button_secondary"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+
+  - name: get_decision_for_guardrails_report_user_003
+    request:
+      url: "{api_base_url}/decide"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        subject_id: "guardrails-report-user-003"
+        subject_attributes:
+          country: "KZ"
+          platform: "ios"
+        flag_keys:
+          - "{test_experiment.flag_key}"
+    response:
+      status_code: 200
+      save:
+        json:
+          guardrails_decision_3_id: decisions[0].decision_id
+
+  - name: send_guardrails_exposure_event_user_003
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "gr-exposure-003"
+            decision_id: "{guardrails_decision_3_id}"
+            type: "{event_type_exposure.key}"
+            timestamp: "{timestamp}"
+            properties:
+              screen: "guardrails"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+
+  - name: send_guardrails_error_event_user_003
+    request:
+      url: "{api_base_url}/events"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        events:
+          - event_id: "gr-error-003"
+            decision_id: "{guardrails_decision_3_id}"
+            type: "{event_type_error.key}"
+            timestamp: "{timestamp}"
+            properties:
+              error_code: "GR_ERROR_TOO"
+    response:
+      status_code: 200
+      json:
+        accepted: 1
+        duplicates: 0
+        rejected: 0
+        errors: []
+
+  - name: get_experiment_after_guardrail_trigger
+    delay_before: 35
+    request:
+      url: "{api_base_url}/experiments/{decide_experiment_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        uuid: "{decide_experiment_uuid}"
+        status: "paused"
+        name: !anystr
+        flag_key: "{test_experiment.flag_key}"
+        version: !anyint
+        priority: !anyint
+        audience_share: !float "{test_experiment.audience_share}"
+        targeting_rule: "{test_experiment.targeting_rule}"
+        primary_metric_key: "{test_experiment.primary_metric_key}"
+        metric_keys: !anylist
+        guardrail_metric_keys: !anylist
+        owner_id: !anystr
+        result: null
+        variants: !anylist
+        guardrails: !anylist
+        created_at: !anystr
+        updated_at: !anystr
+
+  - name: create_guardrail_missing_metric_key
+    request:
+      url: "{api_base_url}/guardrails"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        experiment_id: "{decide_experiment_uuid}"
+        threshold: 0.1
+        window_minutes: 5
+        action: "pause"
+    response:
+      status_code: 422
+  
+  - name: create_guardrail_missing_threshold
+    request:
+      url: "{api_base_url}/guardrails"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        experiment_id: "{decide_experiment_uuid}"
+        metric_key: "{test_guardrail.metric_key}"
+        window_minutes: 5
+        action: "pause"
+    response:
+      status_code: 422
+  
+  - name: create_guardrail_invalid_action
+    request:
+      url: "{api_base_url}/guardrails"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        experiment_id: "{decide_experiment_uuid}"
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: 0.1
+        window_minutes: 5
+        action: "invalid_action"
+    response:
+      status_code: 422
+  
+  - name: create_guardrail_negative_threshold
+    request:
+      url: "{api_base_url}/guardrails"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        experiment_id: "{decide_experiment_uuid}"
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: !int "{invalid_data.negative_number}"
+        window_minutes: 5
+        action: "pause"
+    response:
+      status_code: 422
+  
+  - name: get_guardrail_by_id
+    request:
+      url: "{api_base_url}/guardrails/{guardrail_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        uuid: "{guardrail_uuid}"
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: !float "{test_guardrail.threshold}"
+        experiment_id: !anystr
+        created_at: !anystr
+        updated_at: !anystr
+        window_minutes: !int "{test_guardrail.window_minutes}"
+        action: "{test_guardrail.action}"
+  
+  - name: get_guardrail_nonexistent
+    request:
+      url: "{api_base_url}/guardrails/{invalid_data.invalid_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 404
+  
+  - name: list_experiment_guardrails
+    request:
+      url: "{api_base_url}/guardrails/experiment/{decide_experiment_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json: !anylist
+
+  - name: get_experiment_guardrail_history
+    request:
+      url: "{api_base_url}/guardrails/experiment/{decide_experiment_uuid}/history"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json:
+        - experiment_id: "{decide_experiment_uuid}"
+          guardrail_id: "{guardrail_uuid}"
+          metric_key: "{test_guardrail.metric_key}"
+          threshold: !float "{test_guardrail.threshold}"
+          window_minutes: !int "{test_guardrail.window_minutes}"
+          action: "{test_guardrail.action}"
+          metric_value: !anyfloat
+          triggered_at: !anystr
+          id: !anystr
+  
+  - name: get_guardrail_history
+    request:
+      url: "{api_base_url}/guardrails/{guardrail_uuid}/history"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 200
+      json: !anylist
+  
+  - name: update_guardrail_conflict_running
+    request:
+      url: "{api_base_url}/guardrails/{guardrail_uuid}"
+      method: PUT
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        metric_key: "{test_guardrail.metric_key}"
+        threshold: 0.2
+        window_minutes: 15
+        action: "rollback"
+    response:
+      status_code: 409
+
+  - name: delete_guardrail_conflict_running
+    request:
+      url: "{api_base_url}/guardrails/{guardrail_uuid}"
+      method: DELETE
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 409
+  
+  - name: delete_guardrail_nonexistent
+    request:
+      url: "{api_base_url}/guardrails/{invalid_data.invalid_uuid}"
+      method: DELETE
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 404
+  
+  - name: get_experiment_report
+    request:
+      url: "{api_base_url}/reports/{decide_experiment_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      params:
+        from: "{report_time_range.from}"
+        to: "{report_time_range.to}"
+    response:
+      status_code: 200
+      json:
+        experiment_id: "{decide_experiment_uuid}"
+        primary_metric_key: !anystr
+        period:
+          from: !anystr
+          to: !anystr
+        overall:
+          metrics: !anylist
+        variants: !anylist
+  
+  - name: get_report_different_time_range
+    request:
+      url: "{api_base_url}/reports/{decide_experiment_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      params:
+        from: "2026-02-23T00:00:00Z"
+        to: "2026-02-25T00:00:00Z"
+    response:
+      status_code: 200
+  
+  - name: get_report_nonexistent_experiment
+    request:
+      url: "{api_base_url}/reports/{invalid_data.invalid_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      params:
+        from: "{report_time_range.from}"
+        to: "{report_time_range.to}"
+    response:
+      status_code: 404
+  
+  - name: get_report_missing_from_param
+    request:
+      url: "{api_base_url}/reports/{decide_experiment_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      params:
+        to: "{report_time_range.to}"
+    response:
+      status_code: 422
+  
+  - name: get_report_missing_to_param
+    request:
+      url: "{api_base_url}/reports/{decide_experiment_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      params:
+        from: "{report_time_range.from}"
+    response:
+      status_code: 422
+  
+  - name: get_report_invalid_date_format
+    request:
+      url: "{api_base_url}/reports/{decide_experiment_uuid}"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      params:
+        from: "not-a-date"
+        to: "{report_time_range.to}"
+    response:
+      status_code: 422
+  
+  - name: get_report_without_auth
+    request:
+      url: "{api_base_url}/reports/{decide_experiment_uuid}"
+      method: GET
+      params:
+        from: "{report_time_range.from}"
+        to: "{report_time_range.to}"
+    response:
+      status_code: 401

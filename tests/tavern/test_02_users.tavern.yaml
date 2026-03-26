@@ -1,0 +1,361 @@
+---
+test_name: User Management Tests
+
+includes:
+  - !include config.yaml
+
+stages:
+  - name: setup_admin_auth
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{admin_email}"
+        password: "{admin_password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          admin_token: accessToken
+
+  - name: reset_db
+    request:
+      url: "{api_base_url}/test/reset-db"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+        X-Test-Reset-Token: "{test_reset_token}"
+    response:
+      status_code: 204
+  
+  - name: create_experimenter_user
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "{test_experimenter.full_name}"
+        password: "{test_experimenter.password}"
+        role: "{test_experimenter.role}"
+        approver_list: null
+        minimum_approval_threshold: null
+    response:
+      status_code: 201
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "{test_experimenter.full_name}"
+        role: "{test_experimenter.role}"
+        is_active: true
+        uuid: !anystr
+        approver_list: !anylist
+        minimum_approval_threshold: 1
+        created_at: !anystr
+        updated_at: !anystr
+      save:
+        json:
+          experimenter_uuid: uuid
+  
+  - name: create_approver_user
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_approver.email}"
+        full_name: "{test_approver.full_name}"
+        password: "{test_approver.password}"
+        role: "{test_approver.role}"
+    response:
+      status_code: 201
+      json:
+        email: "{test_approver.email}"
+        full_name: "{test_approver.full_name}"
+        role: "{test_approver.role}"
+        is_active: true
+        uuid: !anystr
+        approver_list: null
+        minimum_approval_threshold: null
+        created_at: !anystr
+        updated_at: !anystr
+      save:
+        json:
+          approver_uuid: uuid
+  
+  - name: create_viewer_user
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_viewer.email}"
+        full_name: "{test_viewer.full_name}"
+        password: "{test_viewer.password}"
+        role: "{test_viewer.role}"
+    response:
+      status_code: 201
+      json:
+        email: "{test_viewer.email}"
+        role: "{test_viewer.role}"
+        full_name: "{test_viewer.full_name}"
+        is_active: true
+        uuid: !anystr
+        approver_list: null
+        minimum_approval_threshold: null
+        created_at: !anystr
+        updated_at: !anystr
+      save:
+        json:
+          viewer_uuid: uuid
+
+  - name: login_as_experimenter_for_errors
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_experimenter.email}"
+        password: "{test_experimenter.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          experimenter_token: accessToken
+
+  - name: create_user_401_unauthorized
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      json:
+        email: "noauth@test.com"
+        full_name: "No Auth User"
+        password: "Pass123!"
+        role: "VIEWER"
+    response:
+      status_code: 401
+
+  - name: create_user_403_forbidden
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        email: "forbidden@test.com"
+        full_name: "Forbidden User"
+        password: "Pass123!"
+        role: "VIEWER"
+    response:
+      status_code: 403
+
+  - name: create_user_409_conflict_duplicate_email
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{test_experimenter.email}"
+        full_name: "Duplicate User"
+        password: "Pass123!"
+        role: "VIEWER"
+    response:
+      status_code: 409
+
+  - name: create_user_422_invalid_role
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "invalid_role@test.com"
+        full_name: "Invalid Role User"
+        password: "Pass123!"
+        role: "{invalid_data.invalid_role}"
+    response:
+      status_code: 422
+
+  - name: create_user_422_missing_required_fields
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "incomplete@test.com"
+    response:
+      status_code: 422
+
+  - name: create_user_422_invalid_email
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "{invalid_data.invalid_email}"
+        full_name: "Invalid Email"
+        password: "Pass123!"
+        role: "VIEWER"
+    response:
+      status_code: 422
+
+  - name: create_user_422_invalid_password
+    request:
+      url: "{api_base_url}/users"
+      method: POST
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        email: "shortpw@test.com"
+        full_name: "Short Password"
+        password: "{invalid_data.invalid_password}"
+        role: "VIEWER"
+    response:
+      status_code: 422
+
+  - name: list_users_401_unauthorized
+    request:
+      url: "{api_base_url}/users"
+      method: GET
+    response:
+      status_code: 401
+
+  - name: list_users_403_forbidden
+    request:
+      url: "{api_base_url}/users"
+      method: GET
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+    response:
+      status_code: 403
+  
+  - name: list_users_default_pagination
+    request:
+      url: "{api_base_url}/users"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+    response:
+      status_code: 200
+      json:
+        items: !anylist
+        total: !anyint
+        page: !anyint
+        size: !anyint
+  
+  - name: list_users_custom_pagination
+    request:
+      url: "{api_base_url}/users"
+      method: GET
+      headers:
+        Authorization: "Bearer {admin_token}"
+      params:
+        size: 10
+        page: 0
+    response:
+      status_code: 200
+      json:
+        items: !anylist
+        total: !anyint
+        page: 0
+        size: 10
+
+  - name: update_role_401_unauthorized
+    request:
+      url: "{api_base_url}/users/{viewer_uuid}/role"
+      method: PATCH
+      json:
+        role: "APPROVER"
+    response:
+      status_code: 401
+
+  - name: update_role_403_forbidden
+    request:
+      url: "{api_base_url}/users/{viewer_uuid}/role"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {experimenter_token}"
+      json:
+        role: "APPROVER"
+    response:
+      status_code: 403
+
+  - name: update_user_role_404_invalid_uuid
+    request:
+      url: "{api_base_url}/users/{invalid_data.invalid_uuid}/role"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        role: "VIEWER"
+    response:
+      status_code: 404
+
+  - name: update_user_role_404_nonexistent_uuid
+    request:
+      url: "{api_base_url}/users/{invalid_data.nonexistent_uuid}/role"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        role: "VIEWER"
+    response:
+      status_code: 404
+
+  - name: update_role_422_invalid_role
+    request:
+      url: "{api_base_url}/users/{viewer_uuid}/role"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        role: "{invalid_data.invalid_role}"
+    response:
+      status_code: 422
+  
+  - name: update_user_role_success
+    request:
+      url: "{api_base_url}/users/{viewer_uuid}/role"
+      method: PATCH
+      headers:
+        Authorization: "Bearer {admin_token}"
+      json:
+        role: "APPROVER"
+    response:
+      status_code: 200
+      json:
+        uuid: "{viewer_uuid}"
+        email: "{test_viewer.email}"
+        full_name: "{test_viewer.full_name}"
+        role: "APPROVER"
+        is_active: true
+        approver_list: null
+        minimum_approval_threshold: null
+        created_at: !anystr
+        updated_at: !anystr
+  
+  - name: login_as_viewer
+    request:
+      url: "{api_base_url}/login"
+      method: POST
+      json:
+        email: "{test_viewer.email}"
+        password: "{test_viewer.password}"
+    response:
+      status_code: 200
+      save:
+        json:
+          viewer_token: accessToken
+  
+  - name: list_users_403_viewer
+    request:
+      url: "{api_base_url}/users"
+      method: GET
+      headers:
+        Authorization: "Bearer {viewer_token}"
+    response:
+      status_code: 403
